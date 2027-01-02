@@ -54,6 +54,11 @@ html[data-theme="dark"] .graph2d-workspace {
 .graph2d-workspace[data-left="true"][data-right="false"] { grid-template-columns: var(--graph2d-left-width) minmax(0, 1fr); }
 .graph2d-workspace[data-left="false"][data-right="true"] { grid-template-columns: minmax(0, 1fr) var(--graph2d-right-width); }
 .graph2d-workspace[data-presentation="true"] { grid-template-columns: minmax(0, 1fr); }
+.graph2d-dock-resize { position: absolute; inset-block: 0; width: 8px; z-index: 1; display: flex; }
+.graph2d-dock-resize-left { left: var(--graph2d-left-width); }
+.graph2d-dock-resize-right { right: var(--graph2d-right-width); }
+@media (max-width: 1320px) { .graph2d-dock-resize-right { display: none; } }
+@media (max-width: 960px) { .graph2d-dock-resize-left { display: none; } }
 .graph2d-workspace[data-left="false"][data-services="true"] .graph2d-left {
   display: block; position: absolute; z-index: 5; left: 8px; top: 8px;
   width: min(360px, calc(100% - 16px)); max-height: calc(100% - 74px);

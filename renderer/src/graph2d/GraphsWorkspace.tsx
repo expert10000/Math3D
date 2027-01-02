@@ -116,6 +116,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from "react";
 import { resolveWorkbookSageFreshness } from "@math3d/workbook";
 import type { WorkspaceDockLayout } from "../workspaceDocks";
+import { WorkspaceDockSeparator } from "../workspace/WorkspaceDockSeparator";
 import { ScientificServicesPanel } from "../features/scientificServices/ScientificServicesPanel";
 import { SageSymbolicAnalysisCard } from "../features/sageLab/SageSymbolicAnalysisCard";
 import type { SymbolicResultRecord } from "../features/sageLab/SageSymbolicPanel";
@@ -287,6 +288,8 @@ function readGraph2DLeftPalette(): Graph2DLeftPalette {
 type Props = {
   twoDimensionalOnly?: boolean;
   dockLayout: WorkspaceDockLayout;
+  onDockResize?: (side: "left" | "right", width: number) => void;
+  onDockReset?: () => void;
   document: Graph2DDocument;
   project?: Math3DProject | null;
   onSaveReport?: (report: import("@math3d/core").ProjectGraphReport) => void;
@@ -403,7 +406,7 @@ type Props = {
 };
 
 /** Desktop/web projection of shared Graph2D source and persistent display state. */
-export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document, project, onSaveReport, onDeleteReport, analysisRequest, status = "ready", errorMessage, onViewportCommit,
+export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, onDockResize, onDockReset, document, project, onSaveReport, onDeleteReport, analysisRequest, status = "ready", errorMessage, onViewportCommit,
   onGridModeCommit, onAxesCommit, onProbesCommit, onAuthoringCommit, onMathInputCommit, onConstructionCommit, onConstructionBatchCommit, onSelectionCommit, onUndo, onRedo, promotions = [],
   onPromotionCreate, onPromotionLocate, onPromotionRegenerate, onRevolutionSave, onRevolutionDemo, existingRevolutionStudy,
   onComplexContourPlace, onComplexExplorerOpen, onComplexExplorerContour,
@@ -5845,6 +5848,12 @@ export function GraphsWorkspace({ twoDimensionalOnly=false, dockLayout, document
         </details>}{inspector}{profileGraphInspector}{comparisonGraphInspector}{spectrumGraphInspector}{ftleGraphInspector}{poincareGraphInspector}{profileActionError && <p role="alert">{profileActionError}</p>}
         {profileCards}{studyPanel}{savedFields}
       </aside>}
+      {onDockResize && onDockReset && showLeft && <div className="graph2d-dock-resize graph2d-dock-resize-left">
+        <WorkspaceDockSeparator side="left" width={dockLayout.left} onChange={(width) => onDockResize("left", width)} onReset={onDockReset} />
+      </div>}
+      {onDockResize && onDockReset && showRight && <div className="graph2d-dock-resize graph2d-dock-resize-right">
+        <WorkspaceDockSeparator side="right" width={dockLayout.right} onChange={(width) => onDockResize("right", width)} onReset={onDockReset} />
+      </div>}
       {galleryOpen && <GraphGalleryDialog activeId={document.identity.id} activeTitle={document.metadata.title} error={galleryError} onClose={closeGallery} initialCategory={galleryStartCategory}
         onExportProject={onExportPersonalProject} onCopyDefinition={onCopyGraphDefinition} onPreviewImport={onPreviewPersonalImport}
         onImportProject={preview => { try { if (!onImportPersonalProject) throw new Error("Project import is unavailable.");
