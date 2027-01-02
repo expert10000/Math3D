@@ -39,4 +39,20 @@ test("compare a Geometry source and refined Mesh in the native workspace",async(
   await expect.poll(()=>panes.first().getAttribute("data-camera-position")).not.toEqual(leftBefore);
   expect(await pose()).toEqual(independent);
   expect(await original!.evaluate(canvas=>canvas.isConnected)).toBe(true);
+
+  const comparison = page.getByRole("region", { name: "Live Mesh comparison" });
+  await comparison.getByLabel("Projection").selectOption("orthographic");
+  await comparison.getByRole("button", { name: "Fit selected faces" }).click();
+  await comparison.getByText("Viewpoints", { exact: true }).click();
+  await comparison.getByLabel("Viewpoint name").fill("Independent detail");
+  await comparison.getByRole("button", { name: "Save viewpoint" }).click();
+  await expect(comparison.getByText("Viewpoint captured.", { exact: false })).toBeVisible();
+  const savedWidth = await comparison.getByLabel("Pane width").inputValue();
+  await comparison.getByLabel("Projection").selectOption("perspective");
+  await comparison.getByLabel("Pane width").press("ArrowLeft");
+  await comparison.getByRole("button", { name: "Restore viewpoint" }).click();
+  await expect(comparison.getByLabel("Projection")).toHaveValue("orthographic");
+  await expect(comparison.getByLabel("Pane width")).toHaveValue(savedWidth);
+  await expect(comparison.getByLabel("Link cameras")).not.toBeChecked();
+  expect(await original!.evaluate(canvas=>canvas.isConnected)).toBe(true);
 });

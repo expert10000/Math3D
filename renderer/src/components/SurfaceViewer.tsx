@@ -1668,6 +1668,7 @@ type Props = {
   showPlanes?: boolean;
   planeGridSettings?: ReferencePlaneGridSettings;
   geometryPresentation?: GeometryViewerPresentation;
+  viewProjection?: GeometryViewerPresentation["projection"];
   showPrincipalProjections?: boolean;
   principalProjectionXY?: boolean;
   principalProjectionYZ?: boolean;
@@ -1980,6 +1981,7 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
     showPlanes,
     planeGridSettings = DEFAULT_REFERENCE_PLANE_GRID_SETTINGS,
     geometryPresentation,
+    viewProjection,
     showPrincipalProjections = false,
     principalProjectionXY = true,
     principalProjectionYZ = true,
@@ -2204,6 +2206,8 @@ export const SurfaceViewer: React.FC<Props> = (props) => {
   const geometryXray = geometryPresentation?.xray ?? false;
   const geometryPresentationRef = useRef(geometryPresentation);
   geometryPresentationRef.current = geometryPresentation;
+  const viewProjectionRef = useRef(viewProjection);
+  viewProjectionRef.current = viewProjection;
   const resetComponentHoverRef = useRef<(() => void) | null>(null);
   useEffect(() => {
     resetComponentHoverRef.current?.();
@@ -4184,7 +4188,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
     const controls = new OrbitControls(camera, renderer.domElement);
     const orthographicCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, camera.near, camera.far);
     const effectiveViewportCamera = () => {
-      if (geometryPresentationRef.current?.projection !== "orthographic") return camera;
+      if ((viewProjectionRef.current ?? geometryPresentationRef.current?.projection) !== "orthographic") return camera;
       const halfHeight = Math.max(0.001, camera.position.distanceTo(controls.target)) *
         Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
       orthographicCamera.left = -halfHeight * camera.aspect;
@@ -11460,7 +11464,7 @@ debugMesh("[recolorFirstMesh] AFTER", mesh, { surfaceId, colorMode, colorPalette
   }, [geometryPresentation?.orientation?.view, geometryPresentation?.orientation?.token]);
   useEffect(() => {
     requestOverlayRenderRef.current?.();
-  }, [geometryPresentation?.projection, geometryPresentation?.scaleBar]);
+  }, [viewProjection, geometryPresentation?.projection, geometryPresentation?.scaleBar]);
   useEffect(() => {
     geometryPresentationRef.current?.onOrientationChange?.(viewMode);
   }, [viewMode]);
